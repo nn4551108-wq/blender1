@@ -456,16 +456,10 @@ static void brush_blend_read_data(BlendDataReader *reader, ID *id)
   if (brush->curve_plane_offset) {
     BKE_curvemapping_blend_read(reader, brush->curve_plane_offset);
   }
-  else {
-    brush->curve_plane_offset = BKE_paint_default_curve();
-  }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_area_radius);
   if (brush->curve_area_radius) {
     BKE_curvemapping_blend_read(reader, brush->curve_area_radius);
-  }
-  else {
-    brush->curve_area_radius = BKE_paint_default_curve();
   }
 
   BLO_read_struct(reader, CurveMapping, &brush->curve_flow);
@@ -1576,6 +1570,9 @@ void curves_ensure(Brush &brush)
   pressure_curve_ensure(brush.curve_density,
                         brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE,
                         brush.paint_flags & BRUSH_PAINT_DENSITY_PRESSURE_INVERT);
+
+  pressure_curve_ensure(brush.curve_plane_offset, brush.flag & BRUSH_OFFSET_PRESSURE);
+  pressure_curve_ensure(brush.curve_area_radius, brush.flag2 & BRUSH_AREA_RADIUS_PRESSURE);
 }
 
 void common_pressure_curves_init(Brush &brush)
