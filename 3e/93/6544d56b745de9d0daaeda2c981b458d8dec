@@ -1,3 +1,4 @@
 Referenced by commit c0a38666e04, Fix: VSE: Scene strip with Sequencer input occludes strips below
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
 Referenced by pull request #167438, Fix: VSE: 5.3.1 Backports
+Referenced by commit 19b0b7930252fc95be38a5089f5ffb21e37beaa1, Fix: VSE: Scene strip with Sequencer input occludes strips below
