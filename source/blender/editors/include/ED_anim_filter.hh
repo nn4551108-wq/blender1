@@ -394,7 +394,7 @@ class ChannelIdentifier {
   ParsedSourcePath source_rna_path = {};
 
   /**
-   * Onwer ID of this channel's parent channel (so the summary channel directly above it).
+   * Owner ID of this channel's parent channel (so the summary channel directly above it).
    *
    * This is used as a weak measure to be able to distinguish a repeat of the same channel, for
    * example an Action nested underneath each Object it identifies. Ideally the entire chain would
