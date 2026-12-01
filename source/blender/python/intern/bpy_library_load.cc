@@ -304,7 +304,7 @@ PyDoc_STRVAR(
     "\n"
     "      In this example, both ``LibB.blend`` and ``LibC.blend`` are linking data from\n"
     "      ``LibA.blend``. When opening ``LibA``, linked data from ``LibB`` and (indirectly)\n"
-    "     ``LibC`` will get their references to data from ``LibA`` set to ``None``.\n"
+    "      ``LibC`` will get their references to data from ``LibA`` set to ``None``.\n"
     "\n"
     "      The same will happen if data from ``LibB`` is appended in ``LibA``, by default (this\n"
     "      is the historic behavior).\n"
