@@ -217,8 +217,14 @@ void blo_do_versions_504(FileData * /*fd*/, Library * /*lib*/, Main *bmain)
     }
   }
 
-  /* Add missing ID flag for real liboverrides. */
   if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 12)) {
+    for (Brush &brush : bmain->brushes) {
+      bke::brush::curves_ensure(brush);
+    }
+  }
+
+  /* Add missing ID flag for real liboverrides. */
+  if (!MAIN_VERSION_FILE_ATLEAST(bmain, 504, 13)) {
     for (ID &id : MainAllIDsIterator(*bmain)) {
       /* Note: Need to cleanup `ID_FLAG_LIB_OVERRIDE_REAL` bitflag too, as very old files might
        * have used it with other meaning (presumably back when tags and flags where mixed in same
