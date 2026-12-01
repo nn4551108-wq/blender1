@@ -1961,6 +1961,14 @@ static void IDP_DirectLinkArray(IDProperty *prop,
       BLO_read_pointer_array_and_validate_size(reader, &prop->data.pointer, &prop->len);
       IDProperty **array = static_cast<IDProperty **>(prop->data.pointer);
       for (int i = 0; i < prop->len; i++) {
+        BLO_read_struct(reader, IDProperty, &array[i]);
+        if (array[i] == nullptr) {
+          BLO_read_data_invalidate(reader, "Corrupt .blend file, missing IDProperty array item");
+          /* Only keep the items read so far, so freeing does not access unresolved ones. */
+          prop->len = i;
+          prop->totallen = i;
+          break;
+        }
         IDP_DirectLinkProperty(array[i], reader, recursion_depth + 1);
       }
       break;
