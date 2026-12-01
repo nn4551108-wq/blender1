@@ -460,8 +460,10 @@ void mesh_ensure_default_uv_attribute_on_add(Mesh &mesh,
 void mesh_ensure_active_uv_map(Mesh &mesh);
 /** Make sure that if there are any uv maps, the default one is set. */
 void mesh_ensure_default_uv_map(Mesh &mesh);
-/** If any of the names in the map match a active/default uv map or color attribute,
-    update the corresponding name. */
+/**
+ * If any of the names in the map match a active/default uv map or color attribute,
+ * update the corresponding name.
+ */
 void mesh_rename_active_default_layers(Mesh &mesh, const Map<StringRef, StringRef> &renames);
 
 void mesh_data_update(Depsgraph &depsgraph,
