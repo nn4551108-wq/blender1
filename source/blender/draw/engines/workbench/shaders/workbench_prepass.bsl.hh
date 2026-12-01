@@ -149,7 +149,7 @@ void hair_random_material(float rand, float3 &color, float &roughness)
   color = saturate(color + rand * (color + 0.05f));
 }
 
-struct VertOut {
+struct VertOutCommon {
   [[smooth]] float3 normal;
   [[smooth]] float3 color;
   [[smooth]] float2 uv;
@@ -157,6 +157,10 @@ struct VertOut {
   [[flat]] uint object_id;
   [[flat]] float roughness;
   [[flat]] float metallic;
+};
+
+struct VertOutGsplat {
+  [[smooth]] float3 P;
 };
 
 struct MeshIn {
@@ -174,7 +178,7 @@ struct MeshIn {
                           [[clip_distance]] [[condition(use_clipping)]] float (&clip_distances)[6],
                           [[instance_index]] const int inst_id,
                           [[in]] const MeshIn &v_in,
-                          [[out]] VertOut &v_out,
+                          [[out]] VertOutCommon &v_out,
                           [[position]] float4 &out_position)
 {
   int custom_id = int(resources.get_custom_id(inst_id));
@@ -223,7 +227,7 @@ struct Curves {
     [[resource_table]] const Clipping &clip,
     [[clip_distance]] [[condition(use_clipping)]] float (&clip_distances)[6],
     [[vertex_id]] const int vert_id,
-    [[out]] VertOut &v_out,
+    [[out]] VertOutCommon &v_out,
     [[position]] float4 &out_position)
 {
   int custom_id = int(resources.get_custom_id(inst_id));
@@ -295,7 +299,7 @@ struct Curves {
     [[clip_distance]] [[condition(use_clipping)]] float (&clip_distances)[6],
     [[instance_index]] const int inst_id,
     [[vertex_id]] const int vert_id,
-    [[out]] VertOut &v_out,
+    [[out]] VertOutCommon &v_out,
     [[position]] float4 &out_position)
 {
   int custom_id = int(resources.get_custom_id(inst_id));
@@ -345,7 +349,8 @@ struct Curves {
     [[clip_distance]] [[condition(use_clipping)]] float (&clip_distances)[6],
     [[instance_index]] const int inst_id,
     [[vertex_id]] const int vert_id,
-    [[out]] VertOut &v_out,
+    [[out]] VertOutCommon &v_out,
+    [[out]] VertOutGsplat &v_out_gsplat,
     [[position]] float4 &out_position)
 {
   int custom_id = int(resources.get_custom_id(inst_id));
@@ -362,6 +367,7 @@ struct Curves {
     return;
   }
 
+  v_out_gsplat.P = gs.wP;
   v_out.normal = normalize(view.normal_world_to_view(gs.wN));
   v_out.uv = gs.shape_offset;
 
@@ -408,8 +414,8 @@ struct OpaqueOut {
 };
 
 [[fragment]] void frag_opaque([[resource_table]] Resources &srt,
-                              [[resource_table]] draw::View &views,
-                              [[in]] const VertOut &v_out,
+                              [[in]] const VertOutCommon &v_out,
+                              [[in, condition(use_gsplat)]] const VertOutGsplat &v_out_gsplat,
                               [[frag_coord]] const float4 frag_co,
                               [[front_facing]] const bool facing,
                               [[out]] OpaqueOut &frag_out)
@@ -431,12 +437,8 @@ struct OpaqueOut {
 
   if (srt.use_gsplat) [[static_branch]] {
     /* For gsplats, we do a dithered discard instead of proper transparency. */
-    const ViewMatrices view = views.get(0);
-    const float3 P_scaled = view.point_view_to_world(view.point_screen_to_view(frag_co.xyz));
-
     const uint gs_id_mod = detail::decode_gs_id(v_out.object_id);
-
-    const float threshold = detail::alpha_threshold(P_scaled, gs_id_mod);
+    const float threshold = detail::alpha_threshold(v_out_gsplat.P, gs_id_mod);
     const float alpha = draw::gsplat::evaluate_gaussian(v_out.uv, v_out.alpha);
 
     if (alpha <= threshold) {
@@ -455,7 +457,7 @@ struct TransparentOut {
                                    [[resource_table]] World &world,
                                    [[resource_table]] draw::View &views,
                                    [[frag_coord]] const float4 frag_co,
-                                   [[in]] const VertOut &v_out,
+                                   [[in]] const VertOutCommon &v_out,
                                    [[out]] TransparentOut &frag_out)
 {
   const ViewMatrices view = views.get(0);
