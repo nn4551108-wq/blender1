@@ -18,6 +18,8 @@
 #include "../blenlib/BLI_sys_types.hh"
 #include "../blenlib/BLI_vector.hh"
 
+#include "DNA_ID_enums.h"
+
 namespace blender {
 
 struct BlenderRNA;
@@ -688,22 +690,23 @@ struct CountIterator {
 
 struct CollectionPropertyIterator {
   /* internal */
-  PointerRNA parent;
-  PointerRNA builtin_parent;
-  PropertyRNA *prop;
+  PointerRNA parent = {};
+  PointerRNA builtin_parent = {};
+  PropertyRNA *prop = nullptr;
   union {
     /* Keep biggest object first in the union, for zero-initialization to work properly. */
     ArrayIterator array;
     ListBaseIterator listbase;
     CountIterator count;
     void *custom;
-  } internal;
-  int idprop;
-  int level;
+  } internal = {};
+  /* When non-zero, the type of IDProperty iterated over. */
+  eIDPropertyType idprop_type = {};
+  int level = 0;
 
   /* external */
-  PointerRNA ptr;
-  bool valid;
+  PointerRNA ptr = {};
+  bool valid = false;
 };
 
 struct CollectionVector {
