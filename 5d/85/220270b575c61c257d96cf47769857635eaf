@@ -2,3 +2,4 @@ Referenced by issue #166139, 5.3: Candidates for corrective releases
 Referenced by issue #161229, Blender LTS: Maintenance Task 5.2
 Referenced by issue #141871, Blender LTS: Maintenance Task 4.5
 Referenced by pull request #167476, Fix: Readfile: Invalid handling of invalidation when reading user-preferences.
+Referenced by commit b4f5891e53a7d5e23c5ce705760b1fb55d4e2f55, Fix: Readfile: Invalid handling of invalidation when reading user-preferences.
