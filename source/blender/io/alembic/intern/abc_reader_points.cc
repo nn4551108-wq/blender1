@@ -23,6 +23,7 @@
 #include "BLI_color_types.hh"
 #include "BLI_math_matrix_types.hh"
 #include "BLI_math_quaternion_types.hh"
+#include "BLI_string_utf8.hh"
 
 #include "IO_validate.hh"
 
@@ -187,7 +188,8 @@ template<> float4x4 convert_abc_value(const M44d &in)
 template<> MStringProperty convert_abc_value(const std::string &in)
 {
   MStringProperty out{};
-  const size_t len = std::min(in.size(), sizeof(out.s));
+  size_t len;
+  BLI_strnlen_utf8_ex(in.c_str(), sizeof(out.s), &len);
   memcpy(out.s, in.data(), len);
   out.s_len = char(len);
   return out;
