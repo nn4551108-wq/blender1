@@ -722,9 +722,14 @@ void export_animation(FbxExportContext &ctx, FbxHierarchyIterator &iterator)
   /* Actions are evaluated in their own time, without scene time remapping. */
   scene.r.framelen = 1.0f;
   for (const ActionTake &take : takes) {
-    const float2 range = take.action->wrap().get_frame_range();
+    float2 range = take.action->wrap().get_frame_range();
     if (range.x > range.y) {
       continue;
+    }
+    /* Ensure single frame actions are two frames long; works around some software (e.g. Unreal)
+     * not handling single frame animations properly. */
+    if (range.x == range.y) {
+      range.y += 1.0f;
     }
     /* Nodes that are not sampled (e.g. hidden ones) keep the static pose, not the last pose of the
      * previous take. */
