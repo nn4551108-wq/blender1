@@ -574,9 +574,7 @@ void VKBackend::detect_workarounds(VKDevice &device)
   extensions.multi_draw_indirect = device.physical_device_features_get().multiDrawIndirect ==
                                    VK_TRUE;
   extensions.provoking_vertex = device.supports_extension(VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME);
-#if 0
   extensions.host_image_copy = device.supports_extension(VK_EXT_HOST_IMAGE_COPY_EXTENSION_NAME);
-#endif
 #ifdef _WIN32
   extensions.external_memory = device.supports_extension(
       VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
