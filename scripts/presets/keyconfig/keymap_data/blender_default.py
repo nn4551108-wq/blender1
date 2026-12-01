@@ -8544,6 +8544,7 @@ def km_3d_view_tool_paint_sample_to_texture(params):
 # ------------------------------------------------------------------------------
 # Tool System (3D View, Weight Paint)
 
+
 def km_3d_view_tool_paint_weight_sample_weight(params):
     return (
         "3D View Tool: Paint Weight, Sample Weight",

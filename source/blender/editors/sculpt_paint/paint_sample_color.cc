@@ -85,7 +85,7 @@
 namespace blender::ed::sculpt_paint {
 
 /* compute uv coordinates of mouse in face */
-static float2 imapaint_pick_uv(const Mesh *mesh_eval,
+static float2 imapaint_calc_uv(const Mesh *mesh_eval,
                                Scene &scene,
                                Object *ob_eval,
                                const int tri_index,
@@ -117,6 +117,16 @@ static float2 imapaint_pick_uv(const Mesh *mesh_eval,
     uv_map = *attributes.lookup<float2>(mesh_eval->active_uv_map_name(), bke::AttrDomain::Corner);
   }
 
+  return bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
+      bary_coord, tris[tri_index], uv_map);
+}
+
+static float2 imapaint_calc_uv(const Mesh *mesh_eval,
+                               const Span<float2> uv_map,
+                               const int tri_index,
+                               const float3 &bary_coord)
+{
+  const Span<int3> tris = mesh_eval->corner_tris();
   return bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
       bary_coord, tris[tri_index], uv_map);
 }
@@ -229,7 +239,7 @@ static std::optional<float3> sample_texture_paint_color(
   BKE_imageuser_default(&iuser);
   iuser.framenr = image->lastframe;
 
-  float2 uv = imapaint_pick_uv(mesh_eval, scene, ob_eval, tri_index, bary_coord);
+  float2 uv = imapaint_calc_uv(mesh_eval, scene, ob_eval, tri_index, bary_coord);
   if (image->source == IMA_SRC_TILED) {
     float new_uv[2];
     iuser.tile = BKE_image_get_tile_from_pos(image, uv, new_uv, nullptr);
@@ -241,6 +251,77 @@ static std::optional<float3> sample_texture_paint_color(
   BLI_SCOPED_DEFER([&]() { BKE_image_release_ibuf(image, ibuf, nullptr); });
   if (!ibuf || (!ibuf->byte_data() && !ibuf->float_data())) {
     return std::nullopt;
+  }
+
+  float u = uv[0] * ibuf->x;
+  float v = uv[1] * ibuf->y;
+  if (interp != SHD_INTERP_CLOSEST) {
+    u -= 0.5f;
+    v -= 0.5f;
+  }
+
+  float4 rgba_f;
+  if (ibuf->float_data()) {
+    rgba_f = interp == SHD_INTERP_CLOSEST ? imbuf::interpolate_nearest_wrap_fl(ibuf, u, v) :
+                                            imbuf::interpolate_bilinear_wrap_fl(ibuf, u, v);
+    rgba_f = math::clamp(rgba_f, 0.0f, 1.0f);
+    straight_to_premul_v4(rgba_f);
+  }
+  else {
+    uchar4 rgba = interp == SHD_INTERP_CLOSEST ? imbuf::interpolate_nearest_wrap_byte(ibuf, u, v) :
+                                                 imbuf::interpolate_bilinear_wrap_byte(ibuf, u, v);
+    rgba_uchar_to_float(rgba_f, rgba);
+
+    if (!ibuf->colorspace_is_data()) {
+      IMB_colormanagement_colorspace_to_scene_linear_v3(rgba_f, ibuf->byte_buffer.colorspace);
+    }
+  }
+  return rgba_f.xyz();
+}
+
+static std::optional<float3> sample_texture_paint_color(const Depsgraph &depsgraph,
+                                                        ViewContext &vc,
+                                                        Object *object,
+                                                        const Span<bool> hide_poly,
+                                                        const Span<float2> uv_map,
+                                                        const Image *image,
+                                                        const ImBuf *ibuf,
+                                                        eNodeInterp_Image interp,
+                                                        const float2 mval)
+{
+  if (!object) {
+    return std::nullopt;
+  }
+
+  Object *ob_eval = DEG_get_evaluated(&depsgraph, object);
+
+  const Mesh *mesh_eval = BKE_object_get_evaluated_mesh(ob_eval);
+
+  int tri_index;
+  float3 bary_coord;
+  int face_index;
+  const bool is_hit = imapaint_pick_face(
+                          &vc, mval, &tri_index, &face_index, &bary_coord, *mesh_eval) &&
+                      !hide_poly[face_index];
+
+  if (!is_hit) {
+    return std::nullopt;
+  }
+
+  /* XXX get appropriate ImageUser instead */
+  ImageUser iuser;
+  BKE_imageuser_default(&iuser);
+  iuser.framenr = image->lastframe;
+
+  const Span<int3> tris = mesh_eval->corner_tris();
+  float2 uv = bke::mesh_surface_sample::sample_corner_attribute_with_bary_coords(
+      bary_coord, tris[tri_index], uv_map);
+
+  if (image->source == IMA_SRC_TILED) {
+    float new_uv[2];
+    iuser.tile = BKE_image_get_tile_from_pos(const_cast<Image *>(image), uv, new_uv, nullptr);
+    uv[0] = new_uv[0];
+    uv[1] = new_uv[1];
   }
 
   float u = uv[0] * ibuf->x;
@@ -561,7 +642,8 @@ static wmOperatorStatus sample_color_modal(bContext *C, wmOperator *op, const wm
     case LEFTMOUSE:
       if (event->val == KM_PRESS) {
         RNA_int_set_array(op->ptr, "location", event->mval);
-        const float3 sampled_color = paint_sample_color(C, region, float2(mval), use_merged_texture);
+        const float3 sampled_color = paint_sample_color(
+            C, region, float2(mval), use_merged_texture);
         const float3 average_color = sample_average_color(data, sampled_color);
         apply_sampled_color(bmain, *paint, average_color, true);
         if (!data->sample_palette) {
@@ -659,26 +741,30 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
   const float2 max_sample = sample_region.min + float2(width * dx, height * dy);
   BLI_assert(math::is_equal(max_sample, sample_region.max));
 
-  MutableSpan<float4> float_buffer(reinterpret_cast<float4 *>(imbuf->float_data_for_write()), IMB_get_pixel_count(imbuf));
-  threading::parallel_for(IndexRange(height), 1, [&](const IndexRange y_range)
   {
-    for (const int y : y_range) {
-      threading::parallel_for(IndexRange(width), 256, [&](const IndexRange x_range) {
-        for (const int x : x_range) {
-          const float2 sample_position = sample_region.min + float2(x * dx, y * dy);
-          const std::optional<float3> sampled_color = sample_texture_paint_color(
-              depsgraph, scene, vc, &object, sample_position);
-          if (sampled_color) {
-            float_buffer[y * width + x] = float4(sampled_color.value(), 1.0f);
+    PRF_scope_with_name("sample_to_texture", ProfileCategory::Editor);
+    MutableSpan<float4> float_buffer(reinterpret_cast<float4 *>(imbuf->float_data_for_write()),
+                                     IMB_get_pixel_count(imbuf));
+    threading::parallel_for(IndexRange(height), 1, [&](const IndexRange y_range) {
+      for (const int y : y_range) {
+        threading::parallel_for(IndexRange(width), 256, [&](const IndexRange x_range) {
+          for (const int x : x_range) {
+            const float2 sample_position = sample_region.min + float2(x * dx, y * dy);
+            const std::optional<float3> sampled_color = sample_texture_paint_color(
+                depsgraph, scene, vc, &object, sample_position);
+            if (sampled_color) {
+              float_buffer[y * width + x] = float4(sampled_color.value(), 1.0f);
+            }
+            else {
+              float_buffer[y * width + x] = float4(0.0f);
+            }
           }
-          else {
-            float_buffer[y * width + x] = float4(0.0f);
-          }
-        }
-      });
-    }
-  });
+        });
+      }
+    });
+  }
 
+  /*
   int sampled_count = 0;
   for (const int i : IndexRange(IMB_get_pixel_count(imbuf))) {
     if (!math::is_equal(float_buffer[i], float4(0.0f))) {
@@ -686,6 +772,7 @@ static wmOperatorStatus sample_to_texture_invoke(bContext *C, wmOperator *op, co
     }
   }
   printf("Sampled %d of %d pixels\n", sampled_count, height * width);
+  */
 
   IMB_partial_update_mark_full(imbuf);
   IMB_mark_dirty(imbuf);
@@ -786,10 +873,10 @@ static void sample_to_texture_setup(const bContext *C, wmGizmoGroup *gzgroup)
 {
   ARegion *region = CTX_wm_region(C);
   gzgroup->customdata = WM_cursor_overlay_activate(SPACE_VIEW3D,
-                                                 RGN_TYPE_WINDOW,
-                                                 sample_to_texture_cursor_poll,
-                                                 sample_to_texture_cursor_draw,
-                                                 region);
+                                                   RGN_TYPE_WINDOW,
+                                                   sample_to_texture_cursor_poll,
+                                                   sample_to_texture_cursor_draw,
+                                                   region);
   gzgroup->customdata_free = sample_to_texture_cursor_free;
 }
 

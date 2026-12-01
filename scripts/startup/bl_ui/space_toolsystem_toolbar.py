@@ -2154,6 +2154,7 @@ class _defs_texture_paint:
             widget="PAINT_GGT_sample_to_texture",
         )
 
+
 class _defs_weight_paint:
 
     @staticmethod
