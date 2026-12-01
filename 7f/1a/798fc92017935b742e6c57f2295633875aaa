@@ -11,3 +11,4 @@ Referenced by issue #153771, Grease Pencil: Export fills with holes
 Referenced by issue #135307, WIP: Prototype: Grease Pencil: Remove Stroke/Fill setting from materials
 Referenced by issue #123317, GPv3: Drawing slow down when drawing a very long stroke
 Referenced by issue #122347, SVG failed import (filled holes in letters)
+Referenced by issue #167409, Crashes: Blender 5.1+ If none GP material in a GP brush is assigned
