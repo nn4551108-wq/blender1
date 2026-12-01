@@ -220,12 +220,12 @@ static bool get_channel_data_bounds(bAnimContext *ac,
   return found_bounds;
 }
 
-static bool point_greater_than(const ed::animfilter::KeyPoint &p, const float frame)
+static bool point_less_than(const ed::animfilter::KeyPoint &p, const float frame)
 {
   return p.frame < frame;
 }
 
-static bool point_less_than(const float frame, const ed::animfilter::KeyPoint &p)
+static bool point_greater_than(const float frame, const ed::animfilter::KeyPoint &p)
 {
   return frame < p.frame;
 }
@@ -287,12 +287,12 @@ static std::optional<rctf> get_channel_data_bounds(ed::animfilter::AnimationChan
   if (range.has_value()) {
     /* Limit bounds to be datapoints in range. */
     const KeyPoint *start = std::lower_bound(
-        datapoints.begin(), datapoints.end(), range->x, point_greater_than);
+        datapoints.begin(), datapoints.end(), range->x, point_less_than);
     if (start == datapoints.end() || start->frame > range->y) {
       return std::nullopt;
     }
     bounds.xmin = start->frame;
-    const KeyPoint *end = std::upper_bound(start, datapoints.end(), range->y, point_less_than);
+    const KeyPoint *end = std::upper_bound(start, datapoints.end(), range->y, point_greater_than);
     if (end != datapoints.end()) {
       bounds.xmax = end->frame;
     }
